@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#fed7aa" />
+  <meta name="description" content="陪水豚君在溫泉裡接住點心、累積連擊，躲開蜜蜂與落石！" />
+  <title>水豚君溫泉點心大作戰｜休閒網頁小遊戲</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    body { margin: 0; padding: 0; font-family: 'Noto Sans TC', sans-serif; background: linear-gradient(135deg,#fde68a 0%,#fed7aa 45%,#bae6fd 100%); overflow: hidden; touch-action: none; }
+    .game-frame { box-shadow: 0 20px 50px rgba(120,53,15,.22),0 0 0 6px rgba(255,255,255,.85),0 0 0 10px rgba(251,146,60,.35); }
+    .arcade-btn { transition: transform .12s cubic-bezier(.34,1.56,.64,1),box-shadow .12s ease,filter .15s ease; }
+    .arcade-btn:hover { transform: translateY(-2px) scale(1.02); filter: brightness(1.05); }
+    .arcade-btn:active { transform: translateY(2px) scale(.97); }
+    @keyframes floatSlow { 0%,100% { transform:translateY(0) rotate(-1deg); } 50% { transform:translateY(-7px) rotate(1deg); } }
+    .float-title { animation: floatSlow 3.2s ease-in-out infinite; }
+    @keyframes pulseBadge { 0%,100% { transform:scale(1); } 50% { transform:scale(1.08); } }
+    .combo-pulse { animation: pulseBadge .6s ease-in-out infinite; }
+    canvas { display:block; width:100%; height:100%; }
+    @media (max-height: 700px) { #startOverlay { padding-top: .75rem; padding-bottom: .75rem; } #startOverlay .float-title { margin-bottom:.35rem; } #startOverlay .float-title div { width:4.25rem;height:4.25rem;font-size:2.25rem; } #startOverlay h1 { font-size:1.55rem; } #startOverlay p { margin-bottom:.6rem; } #startOverlay .item-guide { margin-bottom:.65rem;padding:.6rem; } }
+    @media (prefers-reduced-motion: reduce) { *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; scroll-behavior:auto!important; } }
+  </style>
+</head>
+<body class="w-screen h-screen flex flex-col items-center justify-center p-2 sm:p-4">
+  <main id="gameContainer" class="game-frame relative w-full max-w-[480px] h-full max-h-[820px] rounded-3xl overflow-hidden bg-sky-100 flex flex-col">
+    <header class="relative z-20 flex items-center justify-between gap-1 px-2.5 sm:px-3.5 py-2.5 bg-white/85 backdrop-blur-md border-b border-amber-200/80 shadow-sm">
+      <div class="flex items-center gap-1.5 sm:gap-3">
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl px-2.5 sm:px-3 py-1">
+          <div class="text-[10px] sm:text-[11px] font-bold text-amber-700 leading-none">目前分數</div>
+          <div id="scoreDisplay" class="text-xl sm:text-2xl font-black text-amber-900 tracking-tight leading-tight">0</div>
+        </div>
+        <div class="hidden xs:flex flex-col bg-orange-50/90 border border-orange-200/80 rounded-2xl px-2.5 py-1">
+          <div class="text-[10px] font-bold text-orange-600 leading-none">最高紀錄</div>
+          <div id="highScoreHud" class="text-sm font-black text-orange-800 leading-tight">0</div>
+        </div>
+      </div>
+      <div id="livesDisplay" class="flex items-center gap-0.5 sm:gap-1 text-base sm:text-xl bg-rose-50/90 border border-rose-200 px-2 py-1 rounded-2xl" title="剩餘生命" aria-label="剩餘生命：3">❤️❤️❤️</div>
+      <div class="flex items-center gap-1.5">
+        <button id="muteBtn" aria-label="關閉音效" title="切換音效" class="arcade-btn w-9 h-9 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 flex items-center justify-center border border-amber-300 shadow-sm text-base">🔊</button>
+        <button id="pauseBtn" aria-label="暫停遊戲" title="暫停" class="arcade-btn w-9 h-9 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 flex items-center justify-center border border-sky-300 shadow-sm text-sm font-black hidden">❚❚</button>
+      </div>
+    </header>
+
+    <div id="comboBarWrapper" class="pointer-events-none absolute top-[62px] left-0 right-0 z-20 flex justify-between items-center px-4 opacity-0 transition-opacity duration-200">
+      <div id="comboBadge" class="combo-pulse bg-gradient-to-r from-orange-500 to-amber-500 text-white font-black text-xs sm:text-sm px-3 py-1 rounded-full shadow-md border border-white/70">🔥 2 連擊 (x1.2)</div>
+      <div id="feverBadge" class="hidden bg-gradient-to-r from-pink-500 via-amber-400 to-yellow-400 text-white font-black text-xs sm:text-sm px-3 py-1 rounded-full shadow-md border border-white">✨ 黃金柚子狂熱中！</div>
+    </div>
+
+    <section id="canvasWrapper" class="relative flex-1 w-full overflow-hidden" aria-label="遊戲區域">
+      <canvas id="gameCanvas" aria-label="接住點心並躲避障礙物的遊戲畫面"></canvas>
+      <div id="controlHint" class="pointer-events-none absolute bottom-24 left-1/2 -translate-x-1/2 bg-black/45 text-white text-xs font-bold px-3.5 py-1.5 rounded-full backdrop-blur-sm opacity-0 transition-opacity duration-500 whitespace-nowrap">👈 左右滑動螢幕 或 按方向鍵移動 👉</div>
+
+      <div id="startOverlay" class="absolute inset-0 z-30 flex flex-col items-center justify-center p-5 bg-gradient-to-b from-amber-50/90 via-orange-50/92 to-amber-100/95 backdrop-blur-sm text-center overflow-y-auto">
+        <div class="float-title mb-3"><div class="inline-flex items-center justify-center w-24 h-24 rounded-full bg-gradient-to-br from-amber-300 to-orange-400 shadow-lg border-4 border-white text-5xl">🦫</div></div>
+        <span class="px-3 py-1 rounded-full bg-orange-200/80 text-orange-800 text-xs font-black tracking-wider mb-2">療癒系街機小遊戲</span>
+        <h1 class="text-3xl sm:text-4xl font-black text-amber-950 tracking-tight mb-1 drop-shadow-sm">水豚君溫泉點心大作戰</h1>
+        <p class="text-sm text-amber-800/90 font-medium max-w-xs mb-5">接住香甜的橘子與團子累積連擊，閃開調皮的蜜蜂與落石吧！</p>
+        <div class="item-guide w-full max-w-xs bg-white/85 rounded-2xl p-3.5 border border-amber-200/90 shadow-sm mb-5 text-left space-y-2">
+          <div class="text-xs font-black text-amber-900 border-b border-amber-100 pb-1">🎁 掉落物圖鑑</div>
+          <div class="grid grid-cols-2 gap-2 text-xs font-bold">
+            <div class="flex items-center gap-1.5 text-amber-900"><span class="text-lg">🍊</span><span>香甜橘子 <span class="text-orange-600">+10</span></span></div>
+            <div class="flex items-center gap-1.5 text-amber-900"><span class="text-lg">🍡</span><span>三色團子 <span class="text-orange-600">+25</span></span></div>
+            <div class="flex items-center gap-1.5 text-amber-900"><span class="text-lg">✨</span><span>黃金柚子 <span class="text-pink-600">雙倍狂熱</span></span></div>
+            <div class="flex items-center gap-1.5 text-amber-900"><span class="text-lg">💖</span><span>溫泉愛心 <span class="text-rose-600">恢復生命</span></span></div>
+            <div class="flex items-center gap-1.5 text-rose-700 col-span-2 pt-0.5 border-t border-amber-100"><span class="text-lg">🐝🪨</span><span>小心大黃蜂與落石（會扣生命並中斷連擊！）</span></div>
+          </div>
+        </div>
+        <button id="startBtn" class="arcade-btn w-full max-w-xs py-3.5 px-6 rounded-2xl bg-gradient-to-r from-orange-500 via-amber-500 to-orange-500 text-white font-black text-lg shadow-lg shadow-orange-500/30 border-2 border-white">♨️ 開始泡湯接點心！</button>
+        <div class="mt-3 text-xs font-bold text-amber-800/75">最高紀錄：<span id="startHighScore" class="text-orange-700 font-black">0</span> 分</div>
+      </div>
+
+      <div id="pauseOverlay" class="hidden absolute inset-0 z-30 flex flex-col items-center justify-center p-6 bg-amber-950/55 backdrop-blur-md text-center">
+        <div class="bg-white/95 rounded-3xl p-6 w-full max-w-xs shadow-2xl border-4 border-amber-200">
+          <div class="text-4xl mb-2">♨️</div><h2 class="text-2xl font-black text-amber-950 mb-1">遊戲暫停中</h2>
+          <p class="text-xs font-bold text-amber-700 mb-5">水豚君正在溫泉裡稍作休息...</p>
+          <div class="space-y-2.5"><button id="resumeBtn" class="arcade-btn w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-black text-base shadow-md border border-white">▶ 繼續遊戲</button><button id="pauseRestartBtn" class="arcade-btn w-full py-2.5 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-black text-sm border border-amber-300">↻ 重新開始</button></div>
+        </div>
+      </div>
+
+      <div id="gameOverOverlay" class="hidden absolute inset-0 z-30 flex flex-col items-center justify-center p-5 bg-amber-950/60 backdrop-blur-md text-center overflow-y-auto">
+        <div class="bg-white/95 rounded-3xl p-6 w-full max-w-xs shadow-2xl border-4 border-orange-200">
+          <div id="newRecordBadge" class="hidden inline-block px-3 py-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 text-white text-xs font-black mb-2 shadow-sm">🏆 刷新最高紀錄！</div>
+          <div class="text-4xl mb-1">😵‍💫</div><h2 class="text-2xl font-black text-amber-950 mb-1">點心時間結束！</h2>
+          <p id="rankTitle" class="text-xs font-black text-orange-600 mb-4">稱號：見習小水豚</p>
+          <div class="bg-amber-50/90 rounded-2xl p-3.5 border border-amber-200 mb-5 space-y-2">
+            <div class="flex justify-between items-center"><span class="text-xs font-bold text-amber-800">本次得分</span><span id="finalScore" class="text-2xl font-black text-orange-600">0</span></div>
+            <div class="flex justify-between items-center border-t border-amber-200/70 pt-1.5"><span class="text-xs font-bold text-amber-800">最高紀錄</span><span id="finalHighScore" class="text-lg font-black text-amber-900">0</span></div>
+          </div>
+          <button id="restartBtn" class="arcade-btn w-full py-3 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 text-white font-black text-base shadow-md border border-white">🔄 再玩一次</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const canvas = $('gameCanvas');
+      const ctx = canvas.getContext('2d');
+      const wrapper = $('canvasWrapper');
+      const scoreEl = $('scoreDisplay');
+      const highEl = $('highScoreHud');
+      const livesEl = $('livesDisplay');
+      const comboWrap = $('comboBarWrapper');
+      const comboBadge = $('comboBadge');
+      const feverBadge = $('feverBadge');
+      const startOverlay = $('startOverlay');
+      const pauseOverlay = $('pauseOverlay');
+      const gameOverOverlay = $('gameOverOverlay');
+      const controlHint = $('controlHint');
+      const HIGH_KEY = 'capybara-onsen-snack-high-score';
+      let highScore = Number(localStorage.getItem(HIGH_KEY)) || 0;
+      let width = 0, height = 0, dpr = 1;
+      let state = 'ready', score = 0, lives = 3, combo = 0, comboTimer = 0, feverTimer = 0;
+      let player, items = [], particles = [], elapsed = 0, spawnTimer = 0, lastTime = 0, raf = 0;
+      let keys = new Set(), pointerActive = false, muted = false, audioContext;
+      const itemKinds = {
+        orange: { emoji:'🍊', radius:17, value:10 }, dango: { emoji:'🍡', radius:18, value:25 },
+        yuzu: { emoji:'✨', radius:18, value:0 }, heart: { emoji:'💖', radius:18, value:0 },
+        bee: { emoji:'🐝', radius:18, hazard:true }, rock: { emoji:'🪨', radius:19, hazard:true }
+      };
+      const clamp = (v,min,max) => Math.max(min, Math.min(max,v));
+      function resize() {
+        const rect = wrapper.getBoundingClientRect();
+        width = rect.width; height = rect.height; dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr,0,0,dpr,0,0);
+        if (player) { player.y = height - 58; player.x = clamp(player.x, player.radius, width-player.radius); }
+        draw();
+      }
+      function setHighScore() {
+        highEl.textContent = highScore; $('startHighScore').textContent = highScore;
+      }
+      function updateHud() {
+        scoreEl.textContent = score;
+        livesEl.textContent = '❤️'.repeat(lives) + '🖤'.repeat(3-lives);
+        livesEl.setAttribute('aria-label', `剩餘生命：${lives}`);
+        if (combo >= 2 && comboTimer > 0) {
+          const multiplier = Math.min(1 + combo * .1, 3);
+          comboBadge.textContent = `🔥 ${combo} 連擊 (x${multiplier.toFixed(1)})`;
+          comboWrap.classList.remove('opacity-0'); comboWrap.classList.add('opacity-100');
+        } else { comboWrap.classList.add('opacity-0'); comboWrap.classList.remove('opacity-100'); }
+        feverBadge.classList.toggle('hidden', feverTimer <= 0);
+      }
+      function playTone(freq=520, duration=.08, type='sine') {
+        if (muted) return;
+        try {
+          audioContext ||= new (window.AudioContext || window.webkitAudioContext)();
+          if (audioContext.state === 'suspended') audioContext.resume();
+          const oscillator = audioContext.createOscillator(), gain = audioContext.createGain();
+          oscillator.type = type; oscillator.frequency.value = freq; gain.gain.setValueAtTime(.055,audioContext.currentTime);
+          gain.gain.exponentialRampToValueAtTime(.001,audioContext.currentTime+duration);
+          oscillator.connect(gain); gain.connect(audioContext.destination); oscillator.start(); oscillator.stop(audioContext.currentTime+duration);
+        } catch (_) { /* 音效不支援時仍可正常遊玩 */ }
+      }
+      function resetGame() {
+        score = 0; lives = 3; combo = 0; comboTimer = 0; feverTimer = 0; elapsed = 0; spawnTimer = .35;
+        items = []; particles = []; player = { x:width/2, y:height-58, radius:28, speed:Math.max(260,width*.72) };
+        updateHud();
+      }
+      function startGame() {
+        cancelAnimationFrame(raf); resetGame(); state = 'playing';
+        startOverlay.classList.add('hidden'); pauseOverlay.classList.add('hidden'); gameOverOverlay.classList.add('hidden');
+        $('pauseBtn').classList.remove('hidden'); controlHint.classList.remove('opacity-0');
+        setTimeout(() => controlHint.classList.add('opacity-0'), 2400);
+        lastTime = performance.now(); raf = requestAnimationFrame(loop);
+      }
+      function pauseGame() {
+        if (state !== 'playing') return;
+        state = 'paused'; cancelAnimationFrame(raf); pauseOverlay.classList.remove('hidden'); $('pauseBtn').classList.add('hidden');
+      }
+      function resumeGame() {
+        if (state !== 'paused') return;
+        state = 'playing'; pauseOverlay.classList.add('hidden'); $('pauseBtn').classList.remove('hidden');
+        lastTime = performance.now(); raf = requestAnimationFrame(loop);
+      }
+      function endGame() {
+        state = 'over'; cancelAnimationFrame(raf); $('pauseBtn').classList.add('hidden');
+        const isRecord = score > highScore;
+        if (isRecord) { highScore = score; localStorage.setItem(HIGH_KEY, String(highScore)); }
+        setHighScore(); $('finalScore').textContent = score; $('finalHighScore').textContent = highScore;
+        $('newRecordBadge').classList.toggle('hidden', !isRecord);
+        const rank = score >= 500 ? '溫泉點心大師' : score >= 250 ? '超級接點心高手' : score >= 100 ? '熟練小水豚' : '見習小水豚';
+        $('rankTitle').textContent = `稱號：${rank}`;
+        gameOverOverlay.classList.remove('hidden'); playTone(180,.28,'triangle');
+      }
+      function spawnItem() {
+        const r = Math.random();
+        let kind = r < .43 ? 'orange' : r < .67 ? 'dango' : r < .74 ? 'yuzu' : r < .79 ? 'heart' : r < .9 ? 'bee' : 'rock';
+        if (kind === 'heart' && lives >= 3) kind = 'orange';
+        const info = itemKinds[kind];
+        const difficulty = Math.min(elapsed/90, 1.2);
+        items.push({ kind, x:24+Math.random()*Math.max(1,width-48), y:-28, radius:info.radius, speed:105+Math.random()*55+difficulty*60, drift:(Math.random()-.5)*35, phase:Math.random()*Math.PI*2 });
+      }
+      function burst(x,y,color='rgba(251,146,60,.9)',count=10) {
+        for (let i=0;i<count;i++) { const a=Math.random()*Math.PI*2, s=35+Math.random()*130; particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:.45+Math.random()*.35,max:.8,color,size:3+Math.random()*4}); }
+      }
+      function catchItem(item) {
+        const info = itemKinds[item.kind];
+        if (info.hazard) {
+          lives = Math.max(0,lives-1); combo = 0; comboTimer = 0; feverTimer = 0;
+          burst(item.x,item.y,'rgba(239,68,68,.9)',14); playTone(150,.16,'sawtooth');
+          if (lives <= 0) { updateHud(); endGame(); return; }
+        } else if (item.kind === 'yuzu') {
+          feverTimer = 7; combo++; comboTimer = 2.8; score += 30;
+          burst(item.x,item.y,'rgba(250,204,21,.95)',18); playTone(880,.16,'sine');
+        } else if (item.kind === 'heart') {
+          lives = Math.min(3,lives+1); combo++; comboTimer = 2.8;
+          burst(item.x,item.y,'rgba(244,63,94,.9)',14); playTone(740,.12,'sine');
+        } else {
+          combo++; comboTimer = 2.8;
+          const multiplier = Math.min(1+(combo-1)*.1,3) * (feverTimer > 0 ? 2 : 1);
+          score += Math.round(info.value*multiplier);
+          burst(item.x,item.y,'rgba(251,146,60,.9)',9); playTone(item.kind==='dango'?660:540,.07,'sine');
+        }
+        if (score > highScore) { highScore = score; highEl.textContent = highScore; }
+        updateHud();
+      }
+      function update(dt) {
+        elapsed += dt; spawnTimer -= dt; comboTimer = Math.max(0,comboTimer-dt); feverTimer = Math.max(0,feverTimer-dt);
+        if (comboTimer === 0) combo = 0;
+        const direction = (keys.has('ArrowRight')||keys.has('d')||keys.has('D')?1:0) - (keys.has('ArrowLeft')||keys.has('a')||keys.has('A')?1:0);
+        if (!pointerActive) player.x += direction*player.speed*dt;
+        player.x = clamp(player.x,player.radius,width-player.radius);
+        if (spawnTimer <= 0) { spawnItem(); spawnTimer = Math.max(.38, .82-elapsed*.002)+Math.random()*.34; }
+        for (let i=items.length-1;i>=0;i--) {
+          const item = items[i]; item.y += item.speed*dt; item.x += (item.drift+Math.sin(elapsed*2+item.phase)*18)*dt;
+          const dx=item.x-player.x, dy=item.y-player.y;
+          if (Math.hypot(dx,dy) < item.radius+player.radius*.68) { items.splice(i,1); catchItem(item); if (state!=='playing') return; continue; }
+          if (item.y > height+35) items.splice(i,1);
+        }
+        for (let i=particles.length-1;i>=0;i--) {
+          const p=particles[i]; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vy+=150*dt; p.life-=dt; if(p.life<=0) particles.splice(i,1);
+        }
+        updateHud();
+      }
+      function draw() {
+        if (!ctx || !width || !height) return;
+        ctx.clearRect(0,0,width,height);
+        const gradient=ctx.createLinearGradient(0,0,0,height); gradient.addColorStop(0,'#bae6fd'); gradient.addColorStop(.58,'#e0f2fe'); gradient.addColorStop(1,'#fed7aa');
+        ctx.fillStyle=gradient; ctx.fillRect(0,0,width,height);
+        // 溫泉水面與柔和波紋
+        ctx.fillStyle='rgba(56,189,248,.12)'; ctx.fillRect(0,height*.68,width,height*.32);
+        for(let i=0;i<5;i++){ const y=height*.17+i*height*.15; ctx.beginPath(); ctx.ellipse((i*97+elapsed*12)%(width+100)-30,y,40,7,0,0,Math.PI*2); ctx.strokeStyle='rgba(255,255,255,.32)'; ctx.lineWidth=2; ctx.stroke(); }
+        // 遠方溫泉石
+        ctx.font='25px sans-serif'; ctx.globalAlpha=.6; ctx.fillText('🪨',12,height-18); ctx.fillText('🌿',width-38,height-20); ctx.globalAlpha=1;
+        items.forEach(item=>{ ctx.save(); ctx.translate(item.x,item.y); if(item.kind==='bee') ctx.rotate(Math.sin(elapsed*9+item.phase)*.18); ctx.font=`${item.radius*1.65}px serif`; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.shadowColor='rgba(120,53,15,.18)'; ctx.shadowBlur=6; ctx.fillText(itemKinds[item.kind].emoji,0,0); ctx.restore(); });
+        particles.forEach(p=>{ctx.globalAlpha=Math.max(0,p.life/p.max);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();}); ctx.globalAlpha=1;
+        if(player){
+          ctx.save(); ctx.textAlign='center'; ctx.textBaseline='middle';
+          ctx.fillStyle='rgba(120,53,15,.16)'; ctx.beginPath(); ctx.ellipse(player.x,player.y+22,30,8,0,0,Math.PI*2); ctx.fill();
+          ctx.font='52px serif'; ctx.fillText('🦫',player.x,player.y);
+          ctx.font='19px serif'; ctx.fillText('♨️',player.x+22,player.y-28);
+          ctx.restore();
+        }
+        if(feverTimer>0){ctx.fillStyle=`rgba(251,191,36,${.04+Math.sin(elapsed*8)*.025})`;ctx.fillRect(0,0,width,height);}
+      }
+      function loop(now) {
+        if(state!=='playing') return;
+        const dt=Math.min((now-lastTime)/1000,.033); lastTime=now; update(dt); draw();
+        if(state==='playing') raf=requestAnimationFrame(loop);
+      }
+      function setPointer(event) {
+        if(state!=='playing') return;
+        const rect=canvas.getBoundingClientRect(); player.x=clamp(event.clientX-rect.left,player.radius,width-player.radius);
+      }
+      $('startBtn').addEventListener('click',startGame);
+      $('restartBtn').addEventListener('click',startGame);
+      $('pauseRestartBtn').addEventListener('click',startGame);
+      $('resumeBtn').addEventListener('click',resumeGame);
+      $('pauseBtn').addEventListener('click',pauseGame);
+      $('muteBtn').addEventListener('click',()=>{muted=!muted;$('muteBtn').textContent=muted?'🔇':'🔊';$('muteBtn').setAttribute('aria-label',muted?'開啟音效':'關閉音效');if(!muted)playTone();});
+      canvas.addEventListener('pointerdown',e=>{pointerActive=true;canvas.setPointerCapture?.(e.pointerId);setPointer(e);});
+      canvas.addEventListener('pointermove',e=>{if(pointerActive)setPointer(e);});
+      const stopPointer=()=>{pointerActive=false;};
+      canvas.addEventListener('pointerup',stopPointer); canvas.addEventListener('pointercancel',stopPointer); canvas.addEventListener('lostpointercapture',stopPointer);
+      window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();keys.add(e.key);if(e.key==='Escape'){state==='playing'?pauseGame():state==='paused'?resumeGame():null;}});
+      window.addEventListener('keyup',e=>keys.delete(e.key));
+      window.addEventListener('blur',()=>{keys.clear();pointerActive=false;if(state==='playing')pauseGame();});
+      window.addEventListener('resize',resize);
+      setHighScore(); resize();
+    })();
+  </script>
+</body>
+</html>
